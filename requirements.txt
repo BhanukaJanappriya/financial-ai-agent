@@ -1,0 +1,9 @@
+# requirements.txt
+tkinter
+requests
+pandas
+yfinance
+ollama
+reportlab
+numpy
+matplotlib

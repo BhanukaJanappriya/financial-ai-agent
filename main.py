@@ -1,0 +1,554 @@
+# main.py
+import tkinter as tk
+from tkinter import ttk, scrolledtext, filedialog, messagebox
+import threading
+import json
+import os
+from datetime import datetime
+import requests
+import pandas as pd
+from dataclasses import dataclass
+from typing import List, Dict, Optional
+import ollama
+import yfinance as yf
+from reportlab.lib.pagesizes import letter
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+from reportlab.lib.styles import getSampleStyleSheet
+
+@dataclass
+class NewsArticle:
+    title: str
+    content: str
+    source: str
+    published_at: str
+    url: str
+    category: str = ""
+    sentiment: str = ""
+    impact_score: float = 0.0
+
+@dataclass
+class TechnicalData:
+    symbol: str
+    current_price: float
+    volume: int
+    rsi: float
+    moving_avg_50: float
+    moving_avg_200: float
+    support_level: float
+    resistance_level: float
+
+class FinancialAIAgent:
+    def __init__(self):
+        self.news_api_key = ""
+        self.alpha_vantage_key = ""
+        self.fmp_key = ""
+        self.ollama_model = "llama3.2:1b"  # Default lightweight model
+        
+    def set_api_keys(self, news_key: str, av_key: str, fmp_key: str):
+        """Set API keys for various services"""
+        self.news_api_key = news_key
+        self.alpha_vantage_key = av_key
+        self.fmp_key = fmp_key
+    
+    def set_ollama_model(self, model_name: str):
+        """Set the Ollama model to use"""
+        self.ollama_model = model_name
+    
+    def fetch_news(self, query: str, days: int = 7) -> List[NewsArticle]:
+        """Fetch news articles related to the query"""
+        articles = []
+        
+        # News API
+        if self.news_api_key:
+            try:
+                url = f"https://newsapi.org/v2/everything"
+                params = {
+                    'q': query,
+                    'apiKey': self.news_api_key,
+                    'language': 'en',
+                    'sortBy': 'relevancy',
+                    'pageSize': 20
+                }
+                response = requests.get(url, params=params, timeout=10)
+                if response.status_code == 200:
+                    data = response.json()
+                    for article in data.get('articles', []):
+                        articles.append(NewsArticle(
+                            title=article.get('title', ''),
+                            content=article.get('description', ''),
+                            source=article.get('source', {}).get('name', ''),
+                            published_at=article.get('publishedAt', ''),
+                            url=article.get('url', '')
+                        ))
+            except Exception as e:
+                print(f"Error fetching from News API: {e}")
+        
+        # Financial Modeling Prep News
+        if self.fmp_key and not articles:
+            try:
+                url = f"https://financialmodelingprep.com/api/v3/stock_news"
+                params = {
+                    'tickers': query.upper(),
+                    'limit': 20,
+                    'apikey': self.fmp_key
+                }
+                response = requests.get(url, params=params, timeout=10)
+                if response.status_code == 200:
+                    data = response.json()
+                    for article in data:
+                        articles.append(NewsArticle(
+                            title=article.get('title', ''),
+                            content=article.get('text', ''),
+                            source=article.get('site', ''),
+                            published_at=article.get('publishedDate', ''),
+                            url=article.get('url', '')
+                        ))
+            except Exception as e:
+                print(f"Error fetching from FMP: {e}")
+        
+        return articles[:10]  # Limit to 10 most relevant articles
+    
+    def get_technical_data(self, symbol: str) -> Optional[TechnicalData]:
+        """Fetch technical data for a given symbol"""
+        try:
+            # Use yfinance for basic data
+            ticker = yf.Ticker(symbol)
+            hist = ticker.history(period="3mo")
+            
+            if hist.empty:
+                return None
+            
+            current_price = hist['Close'].iloc[-1]
+            volume = hist['Volume'].iloc[-1]
+            
+            # Calculate simple moving averages
+            ma_50 = hist['Close'].rolling(window=50).mean().iloc[-1] if len(hist) >= 50 else current_price
+            ma_200 = hist['Close'].rolling(window=200).mean().iloc[-1] if len(hist) >= 200 else current_price
+            
+            # Simple RSI calculation
+            delta = hist['Close'].diff()
+            gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
+            loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
+            rs = gain / loss
+            rsi = 100 - (100 / (1 + rs)).iloc[-1]
+            
+            # Simple support/resistance (basic implementation)
+            recent_prices = hist['Close'].tail(20)
+            support_level = recent_prices.min()
+            resistance_level = recent_prices.max()
+            
+            return TechnicalData(
+                symbol=symbol,
+                current_price=float(current_price),
+                volume=int(volume),
+                rsi=float(rsi) if not pd.isna(rsi) else 50.0,
+                moving_avg_50=float(ma_50),
+                moving_avg_200=float(ma_200),
+                support_level=float(support_level),
+                resistance_level=float(resistance_level)
+            )
+        except Exception as e:
+            print(f"Error fetching technical data: {e}")
+            return None
+    
+    def analyze_news_with_ai(self, articles: List[NewsArticle]) -> List[NewsArticle]:
+        """Analyze news articles using Ollama AI"""
+        analyzed_articles = []
+        
+        for article in articles:
+            try:
+                prompt = f"""
+                Analyze this financial news article and provide:
+                1. Category (inflation, interest_rates, gdp, geopolitical, company_specific, earnings, merger, regulation)
+                2. Sentiment (bullish, bearish, neutral)
+                3. Impact score (0.0 to 1.0, where 1.0 is highest impact)
+
+                Article Title: {article.title}
+                Article Content: {article.content}
+
+                Respond in JSON format:
+                {{"category": "category_name", "sentiment": "sentiment_value", "impact_score": 0.0}}
+                """
+                
+                response = ollama.generate(model=self.ollama_model, prompt=prompt)
+                
+                try:
+                    # Parse JSON response
+                    analysis = json.loads(response['response'])
+                    article.category = analysis.get('category', 'general')
+                    article.sentiment = analysis.get('sentiment', 'neutral')
+                    article.impact_score = analysis.get('impact_score', 0.5)
+                except json.JSONDecodeError:
+                    # Fallback if JSON parsing fails
+                    article.category = 'general'
+                    article.sentiment = 'neutral'
+                    article.impact_score = 0.5
+                
+                analyzed_articles.append(article)
+                
+            except Exception as e:
+                print(f"Error analyzing article with AI: {e}")
+                # Add article with default values
+                article.category = 'general'
+                article.sentiment = 'neutral'
+                article.impact_score = 0.5
+                analyzed_articles.append(article)
+        
+        return analyzed_articles
+    
+    def generate_buffett_analysis(self, query: str, articles: List[NewsArticle], 
+                                 technical_data: Optional[TechnicalData]) -> str:
+        """Generate Warren Buffett-style analysis using Ollama"""
+        
+        # Prepare context for AI
+        news_summary = "\n".join([
+            f"- {article.title} (Sentiment: {article.sentiment}, Impact: {article.impact_score})"
+            for article in articles[:5]
+        ])
+        
+        tech_summary = ""
+        if technical_data:
+            tech_summary = f"""
+            Technical Data for {technical_data.symbol}:
+            - Current Price: ${technical_data.current_price:.2f}
+            - RSI: {technical_data.rsi:.2f}
+            - 50-day MA: ${technical_data.moving_avg_50:.2f}
+            - 200-day MA: ${technical_data.moving_avg_200:.2f}
+            - Support: ${technical_data.support_level:.2f}
+            - Resistance: ${technical_data.resistance_level:.2f}
+            """
+        
+        prompt = f"""
+        You are Warren Buffett analyzing an investment opportunity. Based on the following information about {query}, 
+        provide a comprehensive analysis focusing on long-term value creation, intrinsic value, and competitive advantages.
+
+        Recent News Headlines:
+        {news_summary}
+
+        {tech_summary}
+
+        Provide your analysis in the following structure:
+
+        EXECUTIVE SUMMARY:
+        [One paragraph summarizing key findings and overall outlook]
+
+        KEY NEWS ANALYSIS:
+        [Analysis of most impactful news and their implications]
+
+        TECHNICAL & FUNDAMENTAL SYNTHESIS:
+        [How technical and fundamental data align or conflict]
+
+        BUFFETT-STYLE PREDICTION:
+        [Long-term value assessment focusing on moat, management, and margin of safety]
+
+        ACTIONABLE INSIGHTS:
+        [Practical considerations and metrics to monitor]
+
+        Focus on:
+        1. Intrinsic value vs market price
+        2. Competitive advantages (economic moats)
+        3. Management quality indicators
+        4. Long-term growth prospects
+        5. Margin of safety considerations
+
+        Avoid specific buy/sell recommendations. Instead, provide thoughtful analysis about long-term value.
+        """
+        
+        try:
+            response = ollama.generate(model=self.ollama_model, prompt=prompt)
+            return response['response']
+        except Exception as e:
+            return f"Error generating analysis: {e}"
+
+class FinancialAIGUI:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Financial AI Agent - Warren Buffett Style Analysis")
+        self.root.geometry("1200x800")
+        
+        self.ai_agent = FinancialAIAgent()
+        self.current_report = ""
+        
+        self.setup_gui()
+        
+    def setup_gui(self):
+        """Setup the GUI components"""
+        
+        # Create notebook for tabs
+        notebook = ttk.Notebook(self.root)
+        notebook.pack(fill='both', expand=True, padx=10, pady=10)
+        
+        # Configuration Tab
+        config_frame = ttk.Frame(notebook)
+        notebook.add(config_frame, text="Configuration")
+        
+        # Analysis Tab
+        analysis_frame = ttk.Frame(notebook)
+        notebook.add(analysis_frame, text="Analysis")
+        
+        self.setup_config_tab(config_frame)
+        self.setup_analysis_tab(analysis_frame)
+    
+    def setup_config_tab(self, parent):
+        """Setup configuration tab"""
+        
+        # API Keys Section
+        api_frame = ttk.LabelFrame(parent, text="API Keys", padding=10)
+        api_frame.pack(fill='x', padx=10, pady=5)
+        
+        # News API Key
+        ttk.Label(api_frame, text="News API Key:").grid(row=0, column=0, sticky='w', pady=2)
+        self.news_api_entry = ttk.Entry(api_frame, width=50, show="*")
+        self.news_api_entry.grid(row=0, column=1, padx=5, pady=2)
+        
+        # Alpha Vantage Key
+        ttk.Label(api_frame, text="Alpha Vantage Key:").grid(row=1, column=0, sticky='w', pady=2)
+        self.av_api_entry = ttk.Entry(api_frame, width=50, show="*")
+        self.av_api_entry.grid(row=1, column=1, padx=5, pady=2)
+        
+        # Financial Modeling Prep Key
+        ttk.Label(api_frame, text="FMP API Key:").grid(row=2, column=0, sticky='w', pady=2)
+        self.fmp_api_entry = ttk.Entry(api_frame, width=50, show="*")
+        self.fmp_api_entry.grid(row=2, column=1, padx=5, pady=2)
+        
+        # Ollama Model Section
+        model_frame = ttk.LabelFrame(parent, text="AI Model Configuration", padding=10)
+        model_frame.pack(fill='x', padx=10, pady=5)
+        
+        ttk.Label(model_frame, text="Ollama Model:").grid(row=0, column=0, sticky='w', pady=2)
+        self.model_entry = ttk.Entry(model_frame, width=30)
+        self.model_entry.insert(0, "llama3.2:1b")
+        self.model_entry.grid(row=0, column=1, padx=5, pady=2)
+        
+        # Test connection button
+        ttk.Button(model_frame, text="Test Ollama Connection", 
+                  command=self.test_ollama_connection).grid(row=0, column=2, padx=5, pady=2)
+        
+        # Save Configuration Button
+        ttk.Button(api_frame, text="Save Configuration", 
+                  command=self.save_configuration).grid(row=3, column=1, pady=10)
+        
+        # Instructions
+        instructions = """
+        Instructions:
+        1. Get free API keys:
+           - News API: https://newsapi.org/
+           - Alpha Vantage: https://www.alphavantage.co/
+           - Financial Modeling Prep: https://financialmodelingprep.com/
+        
+        2. Install Ollama and download a lightweight model:
+           - Install: https://ollama.ai/
+           - Download model: ollama pull llama3.2:1b
+        
+        3. Enter your API keys and save configuration
+        4. Go to Analysis tab to start analyzing
+        """
+        
+        inst_frame = ttk.LabelFrame(parent, text="Setup Instructions", padding=10)
+        inst_frame.pack(fill='both', expand=True, padx=10, pady=5)
+        
+        inst_text = tk.Text(inst_frame, wrap='word', height=10)
+        inst_text.insert('1.0', instructions)
+        inst_text.config(state='disabled')
+        inst_text.pack(fill='both', expand=True)
+    
+    def setup_analysis_tab(self, parent):
+        """Setup analysis tab"""
+        
+        # Query Input Section
+        query_frame = ttk.LabelFrame(parent, text="Analysis Query", padding=10)
+        query_frame.pack(fill='x', padx=10, pady=5)
+        
+        ttk.Label(query_frame, text="Enter symbol, company, or sector to analyze:").pack(anchor='w')
+        
+        input_frame = ttk.Frame(query_frame)
+        input_frame.pack(fill='x', pady=5)
+        
+        self.query_entry = ttk.Entry(input_frame, width=30)
+        self.query_entry.pack(side='left', padx=(0, 5))
+        
+        self.analyze_button = ttk.Button(input_frame, text="Analyze", 
+                                       command=self.run_analysis)
+        self.analyze_button.pack(side='left', padx=5)
+        
+        self.download_button = ttk.Button(input_frame, text="Download Report", 
+                                        command=self.download_report, state='disabled')
+        self.download_button.pack(side='left', padx=5)
+        
+        # Progress Bar
+        self.progress = ttk.Progressbar(query_frame, mode='indeterminate')
+        self.progress.pack(fill='x', pady=5)
+        
+        # Results Section
+        results_frame = ttk.LabelFrame(parent, text="Analysis Results", padding=10)
+        results_frame.pack(fill='both', expand=True, padx=10, pady=5)
+        
+        self.results_text = scrolledtext.ScrolledText(results_frame, wrap='word')
+        self.results_text.pack(fill='both', expand=True)
+    
+    def test_ollama_connection(self):
+        """Test connection to Ollama"""
+        try:
+            model = self.model_entry.get()
+            response = ollama.generate(model=model, prompt="Hello, respond with 'Connection successful'")
+            messagebox.showinfo("Success", f"Ollama connection successful!\nModel: {model}")
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to connect to Ollama:\n{str(e)}")
+    
+    def save_configuration(self):
+        """Save API configuration"""
+        news_key = self.news_api_entry.get()
+        av_key = self.av_api_entry.get()
+        fmp_key = self.fmp_api_entry.get()
+        model = self.model_entry.get()
+        
+        self.ai_agent.set_api_keys(news_key, av_key, fmp_key)
+        self.ai_agent.set_ollama_model(model)
+        
+        # Save to config file
+        config = {
+            'news_api_key': news_key,
+            'alpha_vantage_key': av_key,
+            'fmp_key': fmp_key,
+            'ollama_model': model
+        }
+        
+        try:
+            with open('config.json', 'w') as f:
+                json.dump(config, f)
+            messagebox.showinfo("Success", "Configuration saved successfully!")
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to save configuration: {e}")
+    
+    def run_analysis(self):
+        """Run the financial analysis"""
+        query = self.query_entry.get().strip()
+        if not query:
+            messagebox.showwarning("Warning", "Please enter a query to analyze")
+            return
+        
+        self.analyze_button.config(state='disabled')
+        self.progress.start()
+        self.results_text.delete('1.0', 'end')
+        self.results_text.insert('1.0', "Starting analysis...\n")
+        
+        # Run analysis in separate thread
+        thread = threading.Thread(target=self._perform_analysis, args=(query,))
+        thread.daemon = True
+        thread.start()
+    
+    def _perform_analysis(self, query):
+        """Perform the actual analysis (runs in separate thread)"""
+        try:
+            self._update_results("Fetching news articles...\n")
+            articles = self.ai_agent.fetch_news(query)
+            
+            self._update_results(f"Found {len(articles)} articles. Analyzing with AI...\n")
+            analyzed_articles = self.ai_agent.analyze_news_with_ai(articles)
+            
+            self._update_results("Fetching technical data...\n")
+            technical_data = self.ai_agent.get_technical_data(query)
+            
+            self._update_results("Generating Warren Buffett-style analysis...\n")
+            analysis = self.ai_agent.generate_buffett_analysis(query, analyzed_articles, technical_data)
+            
+            self.current_report = f"""
+FINANCIAL ANALYSIS REPORT
+Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+Query: {query}
+
+{analysis}
+
+---
+SUPPORTING DATA:
+
+News Articles Analyzed:
+"""
+            
+            for i, article in enumerate(analyzed_articles[:5], 1):
+                self.current_report += f"""
+{i}. {article.title}
+   Source: {article.source}
+   Sentiment: {article.sentiment}
+   Impact Score: {article.impact_score}
+   Category: {article.category}
+"""
+            
+            if technical_data:
+                self.current_report += f"""
+Technical Data Summary:
+- Symbol: {technical_data.symbol}
+- Current Price: ${technical_data.current_price:.2f}
+- RSI: {technical_data.rsi:.2f}
+- 50-day Moving Average: ${technical_data.moving_avg_50:.2f}
+- 200-day Moving Average: ${technical_data.moving_avg_200:.2f}
+- Support Level: ${technical_data.support_level:.2f}
+- Resistance Level: ${technical_data.resistance_level:.2f}
+"""
+            
+            # Update GUI in main thread
+            self.root.after(0, self._analysis_complete)
+            
+        except Exception as e:
+            error_msg = f"Error during analysis: {str(e)}"
+            self.root.after(0, lambda: self._update_results(error_msg))
+            self.root.after(0, self._analysis_complete)
+    
+    def _update_results(self, text):
+        """Update results text (thread-safe)"""
+        self.results_text.insert('end', text)
+        self.results_text.see('end')
+        self.root.update_idletasks()
+    
+    def _analysis_complete(self):
+        """Called when analysis is complete"""
+        self.progress.stop()
+        self.analyze_button.config(state='normal')
+        self.download_button.config(state='normal')
+        self.results_text.delete('1.0', 'end')
+        self.results_text.insert('1.0', self.current_report)
+    
+    def download_report(self):
+        """Download the report as a text file"""
+        if not self.current_report:
+            messagebox.showwarning("Warning", "No report to download")
+            return
+        
+        filename = filedialog.asksaveasfilename(
+            defaultextension=".txt",
+            filetypes=[("Text files", "*.txt"), ("All files", "*.*")]
+        )
+        
+        if filename:
+            try:
+                with open(filename, 'w', encoding='utf-8') as f:
+                    f.write(self.current_report)
+                messagebox.showinfo("Success", f"Report saved to {filename}")
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to save report: {e}")
+    
+    def load_configuration(self):
+        """Load configuration from file"""
+        try:
+            with open('config.json', 'r') as f:
+                config = json.load(f)
+            
+            self.news_api_entry.insert(0, config.get('news_api_key', ''))
+            self.av_api_entry.insert(0, config.get('alpha_vantage_key', ''))
+            self.fmp_api_entry.insert(0, config.get('fmp_key', ''))
+            self.model_entry.delete(0, 'end')
+            self.model_entry.insert(0, config.get('ollama_model', 'llama3.2:1b'))
+            
+        except FileNotFoundError:
+            pass  # Config file doesn't exist yet
+        except Exception as e:
+            print(f"Error loading configuration: {e}")
+
+def main():
+    root = tk.Tk()
+    app = FinancialAIGUI(root)
+    app.load_configuration()
+    root.mainloop()
+
+if __name__ == "__main__":
+    main()

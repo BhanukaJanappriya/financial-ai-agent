@@ -1,4 +1,4 @@
-# main.py
+# main.py - Complete Fixed Version
 import tkinter as tk
 from tkinter import ttk, scrolledtext, filedialog, messagebox
 import threading
@@ -15,6 +15,7 @@ from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet
 
+
 @dataclass
 class NewsArticle:
     title: str
@@ -26,6 +27,7 @@ class NewsArticle:
     sentiment: str = ""
     impact_score: float = 0.0
 
+
 @dataclass
 class TechnicalData:
     symbol: str
@@ -36,6 +38,7 @@ class TechnicalData:
     moving_avg_200: float
     support_level: float
     resistance_level: float
+
 
 class FinancialAIAgent:
     def __init__(self):
@@ -260,6 +263,7 @@ class FinancialAIAgent:
         except Exception as e:
             return f"Error generating analysis: {e}"
 
+
 class FinancialAIGUI:
     def __init__(self, root):
         self.root = root
@@ -311,6 +315,7 @@ class FinancialAIGUI:
         self.fmp_api_entry = ttk.Entry(api_frame, width=50, show="*")
         self.fmp_api_entry.grid(row=2, column=1, padx=5, pady=2)
         
+        # Model Configuration Section
         model_frame = ttk.LabelFrame(parent, text="AI Model Configuration", padding=10)
         model_frame.pack(fill='x', padx=10, pady=5)
 
@@ -384,44 +389,42 @@ class FinancialAIGUI:
         ttk.Button(api_frame, text="Save Configuration", 
                 command=self.save_configuration).grid(row=3, column=1, pady=10)
 
-        
         # Instructions
         instructions = """
-        Model Selection Guide:
+Model Selection Guide:
 
-        🤖 GPT-OSS:20B (Recommended for Deep Analysis)
-        • Best for: Comprehensive Warren Buffett-style analysis
-        • Strengths: Superior reasoning, intrinsic value analysis
-        • Speed: 2-4 tokens/second
-        • RAM Usage: 12-14GB
-        • Use when: You want the highest quality financial insights
+🤖 GPT-OSS:20B (Recommended for Deep Analysis)
+• Best for: Comprehensive Warren Buffett-style analysis
+• Strengths: Superior reasoning, intrinsic value analysis
+• Speed: 2-4 tokens/second
+• RAM Usage: 12-14GB
+• Use when: You want the highest quality financial insights
 
-        🦙 Llama3:8B (Recommended for Quick Analysis)  
-        • Best for: Fast sector analysis, general market insights
-        • Strengths: Balanced performance, good general knowledge
-        • Speed: 4-8 tokens/second  
-        • RAM Usage: 8-10GB
-        • Use when: You need faster responses for multiple queries
+🦙 Llama3:8B (Recommended for Quick Analysis)  
+• Best for: Fast sector analysis, general market insights
+• Strengths: Balanced performance, good general knowledge
+• Speed: 4-8 tokens/second  
+• RAM Usage: 8-10GB
+• Use when: You need faster responses for multiple queries
 
-        Setup Steps:
-        1. Get free API keys (News API, Alpha Vantage, FMP)
-        2. Install Ollama: https://ollama.ai/
-        3. Select your preferred model from dropdown
-        4. Click "Check Installed Models" to verify
-        5. Install missing models if needed
-        6. Test connection and save configuration
+Setup Steps:
+1. Get free API keys (News API, Alpha Vantage, FMP)
+2. Install Ollama: https://ollama.ai/
+3. Select your preferred model from dropdown
+4. Click "Check Installed Models" to verify
+5. Install missing models if needed
+6. Test connection and save configuration
 
-        Your System: i7-13650HX, 16GB RAM
-        ✅ Perfect for both models
-        ✅ Can switch between them anytime
-        ✅ Expect excellent performance with either choice
+Your System: i7-13650HX, 16GB RAM
+✅ Perfect for both models
+✅ Can switch between them anytime
+✅ Expect excellent performance with either choice
 
-        Switching Strategy:
-        • Start analysis with GPT-OSS:20B for detailed reports
-        • Switch to Llama3:8B for quick follow-up questions
-        • Both models will give you professional financial analysis
+Switching Strategy:
+• Start analysis with GPT-OSS:20B for detailed reports
+• Switch to Llama3:8B for quick follow-up questions
+• Both models will give you professional financial analysis
         """
-
         
         inst_frame = ttk.LabelFrame(parent, text="Setup Instructions", padding=10)
         inst_frame.pack(fill='both', expand=True, padx=10, pady=5)
@@ -430,6 +433,162 @@ class FinancialAIGUI:
         inst_text.insert('1.0', instructions)
         inst_text.config(state='disabled')
         inst_text.pack(fill='both', expand=True)
+
+    # MISSING METHODS - ADD THESE:
+    
+    def update_model_performance_info(self, model_name):
+        """Update performance information for selected model"""
+        performance_info = {
+            "gpt-oss:20b": "RAM: ~12-14GB | Speed: 2-4 tokens/sec | Quality: Excellent",
+            "llama3:8b": "RAM: ~8-10GB | Speed: 4-8 tokens/sec | Quality: Very Good"
+        }
+        
+        self.model_perf_var.set(performance_info.get(model_name, ""))
+
+    def on_model_selection_change(self, event):
+        """Handle model selection change with performance updates"""
+        selected_model = self.model_var.get()
+        if selected_model in self.available_models:
+            self.model_desc_var.set(self.available_models[selected_model])
+            self.update_model_performance_info(selected_model)
+            self.model_status_var.set("")  # Clear previous status
+            
+            # Update AI agent model
+            self.ai_agent.set_ollama_model(selected_model)
+            
+            # Show quick tip based on selection
+            tips = {
+                "gpt-oss:20b": "💡 Best for: Complex analysis, intrinsic value calculations, detailed reports",
+                "llama3:8b": "💡 Best for: Quick insights, sector analysis, general market commentary"
+            }
+            
+            # Show tip temporarily
+            tip = tips.get(selected_model, "")
+            if tip:
+                self.model_status_var.set(tip)
+                # Clear tip after 3 seconds
+                self.root.after(3000, lambda: self.model_status_var.set(""))
+
+    def check_installed_models(self):
+        """Check which of your two models are installed"""
+        try:
+            import subprocess
+            result = subprocess.run(['ollama', 'list'], capture_output=True, text=True)
+            
+            if result.returncode == 0:
+                installed_models = result.stdout.lower()
+                status_text = "Your Models Status:\n\n"
+                
+                model_checks = {
+                    "gpt-oss:20b": "gpt-oss",
+                    "llama3:8b": "llama3"
+                }
+                
+                for full_model, check_name in model_checks.items():
+                    if check_name in installed_models:
+                        status_text += f"✅ {full_model} - Installed & Ready\n"
+                    else:
+                        status_text += f"❌ {full_model} - Not Installed\n"
+                
+                status_text += f"\nCurrent Selection: {self.model_var.get()}"
+                messagebox.showinfo("Model Status", status_text)
+            else:
+                messagebox.showerror("Error", "Failed to check Ollama. Make sure it's running.")
+                
+        except FileNotFoundError:
+            messagebox.showerror("Error", "Ollama not found. Please install Ollama first.")
+        except Exception as e:
+            messagebox.showerror("Error", f"Error checking models: {str(e)}")
+
+    def install_selected_model(self):
+        """Install the currently selected model with specific info"""
+        selected_model = self.model_var.get()
+        
+        # Model-specific installation info
+        install_info = {
+            "gpt-oss:20b": "Download size: ~12GB | Requires: 16GB RAM | Time: 10-30 minutes",
+            "llama3:8b": "Download size: ~4.7GB | Requires: 8GB RAM | Time: 5-15 minutes"
+        }
+        
+        info = install_info.get(selected_model, "Large download required")
+        
+        # Confirm installation with specific details
+        response = messagebox.askyesno(
+            "Install Model", 
+            f"Install {selected_model}?\n\n{info}\n\nProceed with installation?"
+        )
+        
+        if not response:
+            return
+        
+        # Show progress dialog
+        progress_window = tk.Toplevel(self.root)
+        progress_window.title(f"Installing {selected_model}")
+        progress_window.geometry("500x180")
+        progress_window.transient(self.root)
+        progress_window.grab_set()
+        
+        ttk.Label(progress_window, text=f"Installing {selected_model}...", 
+                  font=("Arial", 10, "bold")).pack(pady=10)
+        
+        progress_bar = ttk.Progressbar(progress_window, mode='indeterminate')
+        progress_bar.pack(pady=10, padx=20, fill='x')
+        progress_bar.start()
+        
+        status_label = ttk.Label(progress_window, text="Initializing download...")
+        status_label.pack(pady=5)
+        
+        # Estimated time label
+        time_estimates = {
+            "gpt-oss:20b": "Estimated time: 10-30 minutes",
+            "llama3:8b": "Estimated time: 5-15 minutes"
+        }
+        time_label = ttk.Label(progress_window, text=time_estimates.get(selected_model, ""),
+                              foreground="gray")
+        time_label.pack(pady=2)
+        
+        def install_model():
+            try:
+                import subprocess
+                process = subprocess.Popen(
+                    ['ollama', 'pull', selected_model], 
+                    stdout=subprocess.PIPE, 
+                    stderr=subprocess.STDOUT,
+                    text=True
+                )
+                
+                while True:
+                    output = process.stdout.readline()
+                    if output == '' and process.poll() is not None:
+                        break
+                    if output:
+                        clean_output = output.strip()
+                        if clean_output:
+                            # Update status (limit to 60 chars for display)
+                            display_text = clean_output[:60] + "..." if len(clean_output) > 60 else clean_output
+                            self.root.after(0, lambda text=display_text: status_label.config(text=text))
+                
+                return_code = process.poll()
+                
+                # Close progress window and show result
+                self.root.after(0, progress_window.destroy)
+                
+                if return_code == 0:
+                    success_msg = f"{selected_model} installed successfully!\n\nYou can now use this model for financial analysis."
+                    self.root.after(0, lambda: messagebox.showinfo("Success", success_msg))
+                    self.root.after(0, lambda: self.model_status_var.set("✅ Model Ready for Analysis"))
+                else:
+                    self.root.after(0, lambda: messagebox.showerror("Error", f"Failed to install {selected_model}"))
+                    
+            except Exception as e:
+                self.root.after(0, progress_window.destroy)
+                self.root.after(0, lambda: messagebox.showerror("Error", f"Installation error: {str(e)}"))
+        
+        # Run installation in separate thread
+        import threading
+        install_thread = threading.Thread(target=install_model)
+        install_thread.daemon = True
+        install_thread.start()
     
     def setup_analysis_tab(self, parent):
         """Setup analysis tab"""
@@ -466,20 +625,30 @@ class FinancialAIGUI:
         self.results_text.pack(fill='both', expand=True)
     
     def test_ollama_connection(self):
-        """Test connection to Ollama"""
+        """Test connection to currently selected Ollama model"""
         try:
-            model = self.model_entry.get()
-            response = ollama.generate(model=model, prompt="Hello, respond with 'Connection successful'")
-            messagebox.showinfo("Success", f"Ollama connection successful!\nModel: {model}")
+            selected_model = self.model_var.get()
+            response = ollama.generate(model=selected_model, prompt="Hello, respond with 'Connection successful'")
+            
+            self.model_status_var.set("✅ Connection Successful")
+            messagebox.showinfo("Success", f"Ollama connection successful!\nModel: {selected_model}")
+            
         except Exception as e:
-            messagebox.showerror("Error", f"Failed to connect to Ollama:\n{str(e)}")
+            self.model_status_var.set("❌ Connection Failed")
+            error_msg = str(e)
+            
+            if "not found" in error_msg:
+                messagebox.showerror("Error", 
+                    f"Model {selected_model} not found.\n\nClick 'Install Selected Model' to download it.")
+            else:
+                messagebox.showerror("Error", f"Failed to connect to Ollama:\n{error_msg}")
     
     def save_configuration(self):
-        """Save API configuration"""
+        """Save API configuration including selected model"""
         news_key = self.news_api_entry.get()
         av_key = self.av_api_entry.get()
         fmp_key = self.fmp_api_entry.get()
-        model = self.model_entry.get()
+        model = self.model_var.get()  # Changed from entry to dropdown
         
         self.ai_agent.set_api_keys(news_key, av_key, fmp_key)
         self.ai_agent.set_ollama_model(model)
@@ -496,6 +665,7 @@ class FinancialAIGUI:
             with open('config.json', 'w') as f:
                 json.dump(config, f)
             messagebox.showinfo("Success", "Configuration saved successfully!")
+            self.model_status_var.set("✅ Configuration Saved")
         except Exception as e:
             messagebox.showerror("Error", f"Failed to save configuration: {e}")
     
@@ -519,22 +689,24 @@ class FinancialAIGUI:
     def _perform_analysis(self, query):
         """Perform the actual analysis (runs in separate thread)"""
         try:
-            self._update_results("Fetching news articles...\n")
+            self._update_results("🔍 Fetching news articles...\n")
             articles = self.ai_agent.fetch_news(query)
             
-            self._update_results(f"Found {len(articles)} articles. Analyzing with AI...\n")
+            self._update_results(f"📰 Found {len(articles)} articles\n")
+            self._update_results("🤖 Analyzing news with AI...\n")
             analyzed_articles = self.ai_agent.analyze_news_with_ai(articles)
             
-            self._update_results("Fetching technical data...\n")
+            self._update_results("📊 Fetching technical data...\n")
             technical_data = self.ai_agent.get_technical_data(query)
             
-            self._update_results("Generating Warren Buffett-style analysis...\n")
+            self._update_results("🧠 Generating Warren Buffett-style analysis...\n")
             analysis = self.ai_agent.generate_buffett_analysis(query, analyzed_articles, technical_data)
             
             self.current_report = f"""
 FINANCIAL ANALYSIS REPORT
 Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 Query: {query}
+Model Used: {self.ai_agent.ollama_model}
 
 {analysis}
 
@@ -607,7 +779,7 @@ Technical Data Summary:
                 messagebox.showerror("Error", f"Failed to save report: {e}")
     
     def load_configuration(self):
-        """Load configuration from file"""
+        """Load configuration from file including model selection"""
         try:
             with open('config.json', 'r') as f:
                 config = json.load(f)
@@ -615,19 +787,25 @@ Technical Data Summary:
             self.news_api_entry.insert(0, config.get('news_api_key', ''))
             self.av_api_entry.insert(0, config.get('alpha_vantage_key', ''))
             self.fmp_api_entry.insert(0, config.get('fmp_key', ''))
-            self.model_entry.delete(0, 'end')
-            self.model_entry.insert(0, config.get('ollama_model', ' gpt-oss:20b'))
+            
+            # Set model dropdown
+            saved_model = config.get('ollama_model', 'gpt-oss:20b')
+            if saved_model in self.available_models:
+                self.model_var.set(saved_model)
+                self.model_desc_var.set(self.available_models[saved_model])
             
         except FileNotFoundError:
             pass  # Config file doesn't exist yet
         except Exception as e:
             print(f"Error loading configuration: {e}")
 
+
 def main():
     root = tk.Tk()
     app = FinancialAIGUI(root)
     app.load_configuration()
     root.mainloop()
+
 
 if __name__ == "__main__":
     main()

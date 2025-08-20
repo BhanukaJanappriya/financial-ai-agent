@@ -42,7 +42,7 @@ class FinancialAIAgent:
         self.news_api_key = ""
         self.alpha_vantage_key = ""
         self.fmp_key = ""
-        self.ollama_model = "llama3.2:1b"  # Default lightweight model
+        self.ollama_model = "gpt-oss:20b"  
         
     def set_api_keys(self, news_key: str, av_key: str, fmp_key: str):
         """Set API keys for various services"""
@@ -311,38 +311,117 @@ class FinancialAIGUI:
         self.fmp_api_entry = ttk.Entry(api_frame, width=50, show="*")
         self.fmp_api_entry.grid(row=2, column=1, padx=5, pady=2)
         
-        # Ollama Model Section
         model_frame = ttk.LabelFrame(parent, text="AI Model Configuration", padding=10)
         model_frame.pack(fill='x', padx=10, pady=5)
+
+        # Model Selection Dropdown
+        ttk.Label(model_frame, text="Select Ollama Model:").grid(row=0, column=0, sticky='w', pady=2)
+    
+        # Define your two models with detailed descriptions
+        self.available_models = {
+            "gpt-oss:20b": "GPT-OSS 20B (OpenAI - Best for deep financial analysis & reasoning)",
+            "llama3:8b": "Llama3 8B (Meta - Faster responses, good general analysis)"
+        }
         
-        ttk.Label(model_frame, text="Ollama Model:").grid(row=0, column=0, sticky='w', pady=2)
-        self.model_entry = ttk.Entry(model_frame, width=30)
-        self.model_entry.insert(0, "llama3.2:1b")
-        self.model_entry.grid(row=0, column=1, padx=5, pady=2)
+        # Create dropdown
+        self.model_var = tk.StringVar(value="gpt-oss:20b")  # Default to GPT-OSS
+        self.model_dropdown = ttk.Combobox(
+            model_frame, 
+            textvariable=self.model_var,
+            values=list(self.available_models.keys()),
+            state="readonly",
+            width=35
+        )
+        self.model_dropdown.grid(row=0, column=1, padx=5, pady=2)
+    
+        # Model description with performance info
+        self.model_desc_var = tk.StringVar(value=self.available_models["gpt-oss:20b"])
+        self.model_desc_label = ttk.Label(
+            model_frame, 
+            textvariable=self.model_desc_var,
+            foreground="blue",
+            font=("Arial", 8, "italic")
+        )
+        self.model_desc_label.grid(row=1, column=1, sticky='w', padx=5)
+    
+        # Performance indicator
+        self.model_perf_var = tk.StringVar()
+        self.model_perf_label = ttk.Label(
+            model_frame,
+            textvariable=self.model_perf_var,
+            foreground="gray",
+            font=("Arial", 7)
+        )
+        self.model_perf_label.grid(row=2, column=1, sticky='w', padx=5)
+    
+        # Update performance info on selection
+        self.model_dropdown.bind('<<ComboboxSelected>>', self.on_model_selection_change)
+        self.update_model_performance_info("gpt-oss:20b")  # Set initial info
         
-        # Test connection button
-        ttk.Button(model_frame, text="Test Ollama Connection", 
-                  command=self.test_ollama_connection).grid(row=0, column=2, padx=5, pady=2)
+        # Model management buttons
+        button_frame = ttk.Frame(model_frame)
+        button_frame.grid(row=3, column=1, sticky='w', padx=5, pady=5)
+        
+        ttk.Button(button_frame, text="Test Connection", 
+                command=self.test_ollama_connection).pack(side='left', padx=(0, 5))
+        
+        ttk.Button(button_frame, text="Check Installed Models", 
+                command=self.check_installed_models).pack(side='left', padx=5)
+        
+        ttk.Button(button_frame, text="Install Selected Model", 
+                command=self.install_selected_model).pack(side='left', padx=5)
+        
+        # Model status indicator
+        self.model_status_var = tk.StringVar(value="")
+        self.model_status_label = ttk.Label(
+            model_frame, 
+            textvariable=self.model_status_var,
+            foreground="green"
+        )
+        self.model_status_label.grid(row=4, column=1, sticky='w', padx=5)
         
         # Save Configuration Button
         ttk.Button(api_frame, text="Save Configuration", 
-                  command=self.save_configuration).grid(row=3, column=1, pady=10)
+                command=self.save_configuration).grid(row=3, column=1, pady=10)
+
         
         # Instructions
         instructions = """
-        Instructions:
-        1. Get free API keys:
-           - News API: https://newsapi.org/
-           - Alpha Vantage: https://www.alphavantage.co/
-           - Financial Modeling Prep: https://financialmodelingprep.com/
-        
-        2. Install Ollama and download a lightweight model:
-           - Install: https://ollama.ai/
-           - Download model: ollama pull llama3.2:1b
-        
-        3. Enter your API keys and save configuration
-        4. Go to Analysis tab to start analyzing
+        Model Selection Guide:
+
+        🤖 GPT-OSS:20B (Recommended for Deep Analysis)
+        • Best for: Comprehensive Warren Buffett-style analysis
+        • Strengths: Superior reasoning, intrinsic value analysis
+        • Speed: 2-4 tokens/second
+        • RAM Usage: 12-14GB
+        • Use when: You want the highest quality financial insights
+
+        🦙 Llama3:8B (Recommended for Quick Analysis)  
+        • Best for: Fast sector analysis, general market insights
+        • Strengths: Balanced performance, good general knowledge
+        • Speed: 4-8 tokens/second  
+        • RAM Usage: 8-10GB
+        • Use when: You need faster responses for multiple queries
+
+        Setup Steps:
+        1. Get free API keys (News API, Alpha Vantage, FMP)
+        2. Install Ollama: https://ollama.ai/
+        3. Select your preferred model from dropdown
+        4. Click "Check Installed Models" to verify
+        5. Install missing models if needed
+        6. Test connection and save configuration
+
+        Your System: i7-13650HX, 16GB RAM
+        ✅ Perfect for both models
+        ✅ Can switch between them anytime
+        ✅ Expect excellent performance with either choice
+
+        Switching Strategy:
+        • Start analysis with GPT-OSS:20B for detailed reports
+        • Switch to Llama3:8B for quick follow-up questions
+        • Both models will give you professional financial analysis
         """
+
         
         inst_frame = ttk.LabelFrame(parent, text="Setup Instructions", padding=10)
         inst_frame.pack(fill='both', expand=True, padx=10, pady=5)
@@ -537,7 +616,7 @@ Technical Data Summary:
             self.av_api_entry.insert(0, config.get('alpha_vantage_key', ''))
             self.fmp_api_entry.insert(0, config.get('fmp_key', ''))
             self.model_entry.delete(0, 'end')
-            self.model_entry.insert(0, config.get('ollama_model', 'llama3.2:1b'))
+            self.model_entry.insert(0, config.get('ollama_model', ' gpt-oss:20b'))
             
         except FileNotFoundError:
             pass  # Config file doesn't exist yet

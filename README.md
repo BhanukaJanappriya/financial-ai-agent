@@ -16,7 +16,10 @@ A comprehensive financial analysis application that combines real-time market da
 
 ### Configuration Interface
 <img width="1502" height="1012" alt="Screenshot 2025-08-20 134106" src="https://github.com/user-attachments/assets/aec61162-a3f5-4ab2-8036-4ae9eb4f9353" />
-
+<div align="center">
+  <video src="https://drive.google.com/file/d/1GLoSiQuvkoIHD3jRUUBtQtFQ9w5-PgOC/preview" controls="true" style="max-width: 100%;">
+  </video>
+</div>
 ### System Requirements
 - **RAM**: 8GB minimum (16GB recommended for GPT-OSS:20B)
 - **Storage**: 15GB free space for AI models

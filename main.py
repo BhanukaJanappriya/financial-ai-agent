@@ -268,6 +268,7 @@ class FinancialAIGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("Financial AI Agent - Warren Buffett Style Analysis")
+        self.iconbitmap('finance_icon.ico') if os.path.exists('finance_icon.ico') else None
         self.root.geometry("1200x800")
         
         self.ai_agent = FinancialAIAgent()
